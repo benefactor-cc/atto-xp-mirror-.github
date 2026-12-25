@@ -1,0 +1,44 @@
+name: AttoXP source-free Actions runner admission canary
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+# No checkout, external source, APIs, or GitHub token needed.
+permissions: {}
+jobs:
+  source-free-admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm a runner actually executed a step
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GITHUB_RUN_ID"
+          test -n "$GITHUB_RUN_ATTEMPT"
+          test -n "$GITHUB_JOB"
+          test "$GITHUB_RUN_ATTEMPT" -ge 1
+          printf 'ATTOXP_SOURCE_FREE_RUNNER_ADMITTED run=%s attempt=%s job=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB"
+      - name: Require a negative control to fail
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          bash -c 'exit 23'
+          status=$?
+          set -e
+          if test "$status" -ne 23; then
+            printf 'ATTOXP_SOURCE_FREE_NEGATIVE_CONTROL_UNEXPECTED_EXIT status=%s\n' "$status" >&2
+            exit 1
+          fi
+          echo "ATTOXP_SOURCE_FREE_NEGATIVE_CONTROL_CAUGHT"
+      - name: Explicitly refuse compiler or source transfer classification
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'SOURCE_CHECKOUT=NONE'
+          echo 'PRIVATE_SOURCE_TRANSFER=NONE'
+          echo 'COMPILER_GUEST=NOT_EXECUTED'
+          echo 'EVIDENCE=RUNNER_ADMISSION_ONLY'
