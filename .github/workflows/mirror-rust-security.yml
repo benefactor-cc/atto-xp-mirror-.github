@@ -1,0 +1,34 @@
+name: Rust exact-tree Git mirror verifier (host-only)
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  rust-mirror-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # pinned
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify checked out exact commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # pinned
+        with:
+          toolchain: stable
+      - name: Compile and run Rust mirror guard adversarial tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 -D warnings --test tools/mirror_guard.rs -o "$RUNNER_TEMP/mirror_guard_tests"
+          "$RUNNER_TEMP/mirror_guard_tests"
+      - name: Compile executable and run positive/negative self-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 -D warnings tools/mirror_guard.rs -o "$RUNNER_TEMP/mirror_guard"
+          "$RUNNER_TEMP/mirror_guard" self-test
